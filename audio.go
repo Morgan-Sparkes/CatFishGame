@@ -16,6 +16,7 @@ var (
 	soundHitWater *audio.Player
 	soundBackground *audio.Player
 	soundReeling *audio.Player
+	soundCatMeow *audio.Player
 	reelingSoundPlaying bool
 )
 

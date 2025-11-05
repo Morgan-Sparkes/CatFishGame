@@ -27,6 +27,7 @@ func NewGame() *Game {
 	loadSoundEffect("sounds/FishingThrow.mp3", &soundCastRelease)
 	loadSoundEffect("sounds/Fishing Splash.mp3", &soundHitWater)
 	loadSoundEffect("sounds/FishingReel.mp3", &soundReeling)
+	loadSoundEffect("sounds/CatCatchMeow.mp3", &soundCatMeow)
 	
 	if soundReeling != nil {
 		soundReeling.SetVolume(0.7)
@@ -198,6 +199,10 @@ func (g *Game) Update() error {
 	caughtFish := g.cat.UpdateHook(g.fishbowl)
 	if caughtFish != nil {
 		g.score += 10
+		if soundHitWater != nil {
+			soundHitWater.Rewind()
+			soundHitWater.Play()
+		}
 	}
 
 	g.fishbowl.Update()

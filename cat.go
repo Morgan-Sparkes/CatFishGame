@@ -34,10 +34,19 @@ type Cat struct {
 	blinkImages  []*ebiten.Image
 	tailImages   []*ebiten.Image
 	castImages   []*ebiten.Image
+	sniffleImage  *ebiten.Image
+	tasteImages  []*ebiten.Image
 	isBlinking   bool
 	blinkFrame   int
 	blinkTimer   int
 	blinkFrameTimer int
+	isSniffling  bool
+	sniffleTimer int
+	sniffleFrameTimer int
+	isTasting    bool
+	tasteFrame   int
+	tasteFrameTimer int
+	tasteDirection int
 	isWagging    bool
 	tailFrame    int
 	tailTimer    int
@@ -100,12 +109,28 @@ func NewCat(x, y float64) *Cat {
 		castBarImages[i] = castBarImg
 	}
 	
+	sniffleImg, _, err := ebitenutil.NewImageFromFile("cat/CatSniffle.png")
+	if err != nil {
+		log.Fatal("Failed to load sniffle image:", err)
+	}
+	
+	tasteImages := make([]*ebiten.Image, 2)
+	for i := 0; i < 2; i++ {
+		filename := fmt.Sprintf("cat/CatTaste%d.png", i+1)
+		tasteImg, _, err := ebitenutil.NewImageFromFile(filename)
+		if err != nil {
+			log.Fatal("Failed to load taste image ", filename, ":", err)
+		}
+		tasteImages[i] = tasteImg
+	}
+	
 	bounds := img.Bounds()
 	originalWidth := float64(bounds.Dx())
 	originalHeight := float64(bounds.Dy())
 	
 	initialBlinkTimer := rand.Intn(300) + 180
-	initialTailTimer := rand.Intn(240) + 120
+	initialTailTimer := rand.Intn(480) + 240
+	initialSniffleTimer := rand.Intn(400) + 200
 	
 	cat := &Cat{
 		x:              x,
@@ -130,6 +155,8 @@ func NewCat(x, y float64) *Cat {
 		blinkImages:    blinkImages,
 		tailImages:     tailImages,
 		castImages:     castImages,
+		sniffleImage:   sniffleImg,
+		tasteImages:    tasteImages,
 		isBlinking:     false,
 		blinkFrame:     0,
 		blinkTimer:     initialBlinkTimer,
@@ -139,6 +166,13 @@ func NewCat(x, y float64) *Cat {
 		tailTimer:      initialTailTimer,
 		tailFrameTimer: 0,
 		tailDirection:  1,
+		isSniffling:    false,
+		sniffleTimer:   initialSniffleTimer,
+		sniffleFrameTimer: 0,
+		isTasting:      false,
+		tasteFrame:     0,
+		tasteFrameTimer: 0,
+		tasteDirection: 1,
 		castFrame:      0,
 		castFrameTimer: 0,
 		isCasting:     false,
@@ -192,7 +226,7 @@ func (c *Cat) Update() {
 				if c.tailFrame < 1 {
 					c.tailFrame = 0
 					c.isWagging = false
-					c.tailTimer = rand.Intn(240) + 120
+					c.tailTimer = rand.Intn(480) + 240
 					c.tailFrameTimer = 0
 					c.tailDirection = 1
 				}
@@ -205,6 +239,42 @@ func (c *Cat) Update() {
 			c.tailFrame = 1
 			c.tailFrameTimer = 0
 			c.tailDirection = 1
+		}
+	}
+	
+	if c.isSniffling {
+		c.sniffleFrameTimer++
+		if c.sniffleFrameTimer >= 15 {
+			c.sniffleFrameTimer = 0
+			c.isSniffling = false
+			c.sniffleTimer = rand.Intn(400) + 200
+		}
+	} else {
+		c.sniffleTimer--
+		if c.sniffleTimer <= 0 {
+			c.isSniffling = true
+			c.sniffleFrameTimer = 0
+		}
+	}
+	
+	if c.isTasting {
+		c.tasteFrameTimer++
+		if c.tasteFrameTimer >= 10 {
+			c.tasteFrameTimer = 0
+			if c.tasteDirection == 1 {
+				c.tasteFrame++
+				if c.tasteFrame >= 2 {
+					c.tasteFrame = 2
+					c.tasteDirection = -1
+				}
+			} else {
+				c.tasteFrame--
+				if c.tasteFrame <= 1 {
+					c.tasteFrame = 0
+					c.isTasting = false
+					c.tasteDirection = 1
+				}
+			}
 		}
 	}
 	
@@ -251,10 +321,14 @@ func (c *Cat) Draw(screen *ebiten.Image, fishbowl *Fishbowl) {
 	var imgToDraw *ebiten.Image
 	if c.isCasting && c.castFrame > 0 && c.castFrame <= 4 {
 		imgToDraw = c.castImages[c.castFrame-1]
+	} else if c.isTasting && c.tasteFrame > 0 && c.tasteFrame <= 2 {
+		imgToDraw = c.tasteImages[c.tasteFrame-1]
 	} else if c.isBlinking && c.blinkFrame > 0 && c.blinkFrame <= 3 {
 		imgToDraw = c.blinkImages[c.blinkFrame-1]
 	} else if c.isWagging && c.tailFrame > 0 && c.tailFrame <= 3 {
 		imgToDraw = c.tailImages[c.tailFrame-1]
+	} else if c.isSniffling {
+		imgToDraw = c.sniffleImage
 	} else {
 		imgToDraw = c.image
 	}
@@ -350,9 +424,17 @@ func (c *Cat) UpdateHook(fishbowl *Fishbowl) *Fish {
 		c.chargePower = 0.0
 		c.castBarFrame = 0
 		c.castBarFrameTimer = 0
+		c.isTasting = true
+		c.tasteFrame = 1
+		c.tasteFrameTimer = 0
+		c.tasteDirection = 1
 		if soundReeling != nil && reelingSoundPlaying {
 			soundReeling.Pause()
 			reelingSoundPlaying = false
+		}
+		if soundCatMeow != nil {
+			soundCatMeow.Rewind()
+			soundCatMeow.Play()
 		}
 		return caughtFish
 	}
