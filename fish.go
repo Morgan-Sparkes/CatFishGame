@@ -110,12 +110,12 @@ func (f *Fish) Update() {
 	ticks := float64(time.Since(startTime).Milliseconds())
 	f.y += math.Sin(f.swimOffset+ticks/500) * 0.5
 
-	if f.x <= f.fishbowl.x+10 || f.x+f.width >= f.fishbowl.x+f.fishbowl.width-10 {
+	if f.x <= f.fishbowl.waterAreaX || f.x+f.width >= f.fishbowl.waterAreaX+f.fishbowl.waterAreaWidth {
 		f.direction *= -1
 	}
 
-	f.x = math.Max(f.fishbowl.x+10, math.Min(f.x, f.fishbowl.x+f.fishbowl.width-f.width-10))
-	f.y = math.Max(f.fishbowl.y+10, math.Min(f.y, f.fishbowl.y+f.fishbowl.height-f.height-10))
+	f.x = math.Max(f.fishbowl.waterAreaX, math.Min(f.x, f.fishbowl.waterAreaX+f.fishbowl.waterAreaWidth-f.width))
+	f.y = math.Max(f.fishbowl.waterAreaY, math.Min(f.y, f.fishbowl.waterAreaY+f.fishbowl.waterAreaHeight-f.height))
 
 	f.swimOffset += 0.02
 }

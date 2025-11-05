@@ -1,10 +1,14 @@
 package main
 
 import (
+	"image/color"
+	"log"
 	"math"
 	"math/rand"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
+	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
 type Fishbowl struct {
@@ -13,16 +17,36 @@ type Fishbowl struct {
 	width  float64
 	height float64
 	fish   []*Fish
+	image  *ebiten.Image
+	waterAreaX      float64
+	waterAreaY      float64
+	waterAreaWidth  float64
+	waterAreaHeight float64
+	topCollisionY   float64
+	showCollision   bool
 }
 
 func NewFishbowl(x, y float64) *Fishbowl {
+	img, _, err := ebitenutil.NewImageFromFile("FishBowl1.png")
+	if err != nil {
+		log.Fatal("Failed to load fishbowl image:", err)
+	}
+	
 	fb := &Fishbowl{
 		x:      x - 20,
 		y:      y,
-		width:  240,
-		height: 150,
+		width:  480.0,
+		height: 550.0,
 		fish:   make([]*Fish, 0),
+		image:  img,
+		waterAreaX:      x - 3 + 20,
+		waterAreaY:      y + 290,
+		waterAreaWidth:  445.0 - 40,
+		waterAreaHeight: 225.0 - 60,
+		topCollisionY:   y + 290,
+		showCollision:   false,
 	}
+	
 	fb.SpawnFish()
 	return fb
 }
@@ -32,8 +56,8 @@ func (fb *Fishbowl) SpawnFish() {
 	luvFishIndex := rand.Intn(numFish)
 	
 	for i := 0; i < numFish; i++ {
-		fishX := fb.x + float64(rand.Intn(int(fb.width-50))+20)
-		fishY := fb.y + float64(rand.Intn(int(fb.height-40))+20)
+		fishX := fb.waterAreaX + float64(rand.Intn(int(fb.waterAreaWidth-50))+20)
+		fishY := fb.waterAreaY + float64(rand.Intn(int(fb.waterAreaHeight-40))+20)
 		isLuvFish := (i == luvFishIndex)
 		fb.fish = append(fb.fish, NewFish(fishX, fishY, fb, isLuvFish))
 	}
@@ -56,8 +80,8 @@ func (fb *Fishbowl) Draw(screen *ebiten.Image, castBarImg *ebiten.Image) {
 		scale := 3.0
 		barWidth := originalWidth * scale
 		barHeight := originalHeight * scale
-		barX := fb.x + (fb.width - barWidth) / 2
-		barY := fb.y - barHeight - 10
+		barX := fb.waterAreaX + (fb.waterAreaWidth - barWidth) / 2
+		barY := fb.topCollisionY - barHeight - 10
 		
 		op := &ebiten.DrawImageOptions{}
 		op.Filter = ebiten.FilterNearest
@@ -66,15 +90,28 @@ func (fb *Fishbowl) Draw(screen *ebiten.Image, castBarImg *ebiten.Image) {
 		screen.DrawImage(castBarImg, op)
 	}
 	
-	drawRect(screen, fb.x, fb.y+fb.height-30, fb.width, 40, colorDarkBlue)
-	drawRect(screen, fb.x+5, fb.y+5, fb.width-10, fb.height-35, colorBlue)
-	drawRect(screen, fb.x, fb.y, fb.width, 8, colorGray)
-	drawRect(screen, fb.x, fb.y+fb.height-8, fb.width, 8, colorGray)
-	drawRect(screen, fb.x, fb.y, 8, fb.height, colorGray)
-	drawRect(screen, fb.x+fb.width-8, fb.y, 8, fb.height, colorGray)
+	if fb.image != nil {
+		op := &ebiten.DrawImageOptions{}
+		op.Filter = ebiten.FilterNearest
+		bounds := fb.image.Bounds()
+		imgWidth := float64(bounds.Dx())
+		imgHeight := float64(bounds.Dy())
+		scaleX := fb.width / imgWidth
+		scaleY := fb.height / imgHeight
+		op.GeoM.Scale(scaleX, scaleY)
+		op.GeoM.Translate(fb.x, fb.y)
+		screen.DrawImage(fb.image, op)
+	}
 
 	for _, fish := range fb.fish {
 		fish.Draw(screen)
+	}
+
+	if fb.showCollision {
+		vector.StrokeRect(screen, float32(fb.waterAreaX), float32(fb.waterAreaY), 
+			float32(fb.waterAreaWidth), float32(fb.waterAreaHeight), 2, color.Black, true)
+		vector.StrokeLine(screen, float32(fb.waterAreaX), float32(fb.topCollisionY),
+			float32(fb.waterAreaX+fb.waterAreaWidth), float32(fb.topCollisionY), 3, color.Black, true)
 	}
 }
 

@@ -271,20 +271,18 @@ func (c *Cat) Draw(screen *ebiten.Image, fishbowl *Fishbowl) {
 	poleStartY := c.y + c.height*hookStartYPercent + hookStartYOffset
 	
 	if c.charging {
-		fishbowlTopY := fishbowl.y
-		landingX := fishbowl.x + (fishbowl.width * c.chargePower)
-		landingY := fishbowlTopY
+		landingX := fishbowl.waterAreaX + (fishbowl.waterAreaWidth * c.chargePower)
+		landingY := fishbowl.topCollisionY
 		
-		if landingX >= fishbowl.x && landingX <= fishbowl.x+fishbowl.width {
+		if landingX >= fishbowl.waterAreaX && landingX <= fishbowl.waterAreaX+fishbowl.waterAreaWidth {
 			vector.DrawFilledCircle(screen, float32(landingX), float32(landingY), 8, colorBlue, true)
 			vector.StrokeCircle(screen, float32(landingX), float32(landingY), 8, 2, colorWhite, true)
 		}
 	} else if c.hookTargetX > 0 && c.hookTargetY > 0 {
-		fishbowlTopY := c.hookTargetY
 		landingX := c.hookTargetX
-		landingY := fishbowlTopY
+		landingY := c.hookTargetY
 		
-		if landingX >= fishbowl.x && landingX <= fishbowl.x+fishbowl.width {
+		if landingX >= fishbowl.waterAreaX && landingX <= fishbowl.waterAreaX+fishbowl.waterAreaWidth {
 			vector.DrawFilledCircle(screen, float32(landingX), float32(landingY), 8, colorBlue, true)
 			vector.StrokeCircle(screen, float32(landingX), float32(landingY), 8, 2, colorWhite, true)
 		}
@@ -298,6 +296,13 @@ func (c *Cat) Draw(screen *ebiten.Image, fishbowl *Fishbowl) {
 			fishbowlTopY := c.hookTargetY
 			hookEndX := fishbowlTopX
 			hookEndY := fishbowlTopY + c.hookDepth
+			
+			if hookEndY < fishbowl.waterAreaY {
+				hookEndY = fishbowl.waterAreaY
+			}
+			if hookEndY > fishbowl.waterAreaY + fishbowl.waterAreaHeight {
+				hookEndY = fishbowl.waterAreaY + fishbowl.waterAreaHeight
+			}
 			
 			vector.StrokeLine(screen, float32(poleStartX), float32(poleStartY),
 				float32(fishbowlTopX), float32(fishbowlTopY), 2, colorBrown, true)
@@ -334,25 +339,22 @@ func (c *Cat) UpdateHook(fishbowl *Fishbowl) *Fish {
 	hookEndX := c.hookTargetX
 	hookEndY := c.hookTargetY + c.hookDepth
 
-	if hookEndX >= fishbowl.x && hookEndX <= fishbowl.x+fishbowl.width &&
-		hookEndY >= fishbowl.y && hookEndY <= fishbowl.y+fishbowl.height {
-		caughtFish := fishbowl.CheckHookCollision(hookEndX, hookEndY)
-		if caughtFish != nil {
-			c.hookLength = 0
-			c.hookAtBowl = false
-			c.hookDepth = 0.0
-			c.hookTargetX = 0
-			c.hookTargetY = 0
-			c.hookAngle = math.Pi / 2
-			c.chargePower = 0.0
-			c.castBarFrame = 0
-			c.castBarFrameTimer = 0
-			if soundReeling != nil && reelingSoundPlaying {
-				soundReeling.Pause()
-				reelingSoundPlaying = false
-			}
-			return caughtFish
+	caughtFish := fishbowl.CheckHookCollision(hookEndX, hookEndY)
+	if caughtFish != nil {
+		c.hookLength = 0
+		c.hookAtBowl = false
+		c.hookDepth = 0.0
+		c.hookTargetX = 0
+		c.hookTargetY = 0
+		c.hookAngle = math.Pi / 2
+		c.chargePower = 0.0
+		c.castBarFrame = 0
+		c.castBarFrameTimer = 0
+		if soundReeling != nil && reelingSoundPlaying {
+			soundReeling.Pause()
+			reelingSoundPlaying = false
 		}
+		return caughtFish
 	}
 
 	return nil

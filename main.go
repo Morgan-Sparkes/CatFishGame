@@ -13,10 +13,10 @@ const (
 	screenWidth  = 800
 	screenHeight = 600
 	
-	catX         = 50.0  // X cat position left
-	catY         = 180.0 // Y cat position top
-	catScaleX    = 10.0  // Width scale
-	catScaleY    = 10.0  // Height scale
+	catX         = 50.0
+	catY         = 180.0
+	catScaleX    = 10.0
+	catScaleY    = 10.0
 	hookStartXPercent = 0.85
 	hookStartYPercent = 0.35
 	hookStartXOffset = 60.0
@@ -52,4 +52,5 @@ func main() {
 	if err := ebiten.RunGame(NewGame()); err != nil {
 		panic(err)
 	}
+
 }

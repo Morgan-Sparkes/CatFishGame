@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -14,6 +15,9 @@ type Game struct {
 	fishbowl     *Fishbowl
 	score        int
 	spacePressed bool
+	backgroundImage *ebiten.Image
+	cKeyPressed  bool
+	rKeyPressed  bool
 }
 
 func NewGame() *Game {
@@ -34,24 +38,45 @@ func NewGame() *Game {
 		soundBackground.Play()
 	}
 	
+	backgroundImg, _, err := ebitenutil.NewImageFromFile("BackgroundWindow.png")
+	if err != nil {
+		log.Fatal("Failed to load background image:", err)
+	}
+	
 	return &Game{
 		cat:      NewCat(catX, catY),
-		fishbowl: NewFishbowl(screenWidth-300, screenHeight-200),
+		fishbowl: NewFishbowl(screenWidth-450, screenHeight-483),
 		score:    0,
+		backgroundImage: backgroundImg,
 	}
 }
 
 func (g *Game) Reset() {
 	g.cat = NewCat(catX, catY)
-	g.fishbowl = NewFishbowl(screenWidth-300, screenHeight-200)
+	g.fishbowl = NewFishbowl(screenWidth-450, screenHeight-483)
 	g.score = 0
 	g.spacePressed = false
+	g.cKeyPressed = false
+	g.rKeyPressed = false
 }
 
 func (g *Game) Update() error {
 	if ebiten.IsKeyPressed(ebiten.KeyR) {
-		g.Reset()
-		return nil
+		if !g.rKeyPressed {
+			g.Reset()
+			g.rKeyPressed = true
+		}
+	} else {
+		g.rKeyPressed = false
+	}
+	
+	if ebiten.IsKeyPressed(ebiten.KeyC) {
+		if !g.cKeyPressed {
+			g.fishbowl.showCollision = !g.fishbowl.showCollision
+			g.cKeyPressed = true
+		}
+	} else {
+		g.cKeyPressed = false
 	}
 	
 	if ebiten.IsKeyPressed(ebiten.KeySpace) {
@@ -89,9 +114,8 @@ func (g *Game) Update() error {
 		}
 		
 		if g.cat.castAnimationComplete && g.cat.hookTargetX == 0 {
-			fishbowlTopY := g.fishbowl.y
-			g.cat.hookTargetX = g.fishbowl.x + (g.fishbowl.width * g.cat.chargePower)
-			g.cat.hookTargetY = fishbowlTopY
+			g.cat.hookTargetX = g.fishbowl.waterAreaX + (g.fishbowl.waterAreaWidth * g.cat.chargePower)
+			g.cat.hookTargetY = g.fishbowl.topCollisionY
 			g.cat.castAnimationComplete = false
 		}
 		
@@ -133,7 +157,7 @@ func (g *Game) Update() error {
 			}
 			
 			if ebiten.IsKeyPressed(ebiten.KeyS) || ebiten.IsKeyPressed(ebiten.KeyArrowDown) {
-				maxDepth := g.fishbowl.height - 10
+				maxDepth := g.fishbowl.waterAreaHeight
 				if g.cat.hookDepth < maxDepth {
 					g.cat.hookDepth += depthSpeed
 					if g.cat.hookDepth > maxDepth {
@@ -186,9 +210,27 @@ func (g *Game) Update() error {
 }
 
 func (g *Game) Draw(screen *ebiten.Image) {
-	screen.Fill(colorSkyBlue)
-
-	drawRect(screen, 0, screenHeight-50, screenWidth, 50, colorGreen)
+	if g.backgroundImage != nil {
+		op := &ebiten.DrawImageOptions{}
+		op.Filter = ebiten.FilterNearest
+		bounds := g.backgroundImage.Bounds()
+		imgWidth := float64(bounds.Dx())
+		imgHeight := float64(bounds.Dy())
+		scaleX := float64(screenWidth) / imgWidth
+		scaleY := float64(screenHeight) / imgHeight
+		scale := scaleX
+		if scaleY > scaleX {
+			scale = scaleY
+		}
+		scale *= 1.1
+		op.GeoM.Scale(scale, scale)
+		scaledWidth := imgWidth * scale
+		scaledHeight := imgHeight * scale
+		op.GeoM.Translate((screenWidth - scaledWidth) / 2, (screenHeight - scaledHeight) / 2 - 50)
+		screen.DrawImage(g.backgroundImage, op)
+	} else {
+		screen.Fill(colorSkyBlue)
+	}
 
 	var castBarImg *ebiten.Image
 	if g.cat.charging && g.cat.castBarFrame > 0 && g.cat.castBarFrame <= 8 {
@@ -201,13 +243,13 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	scoreText := fmt.Sprintf("Score: %d", g.score)
 	ebitenutil.DebugPrintAt(screen, scoreText, 10, 10)
 
-	ebitenutil.DebugPrintAt(screen, "Press R to reset game", 10, 50)
+	ebitenutil.DebugPrintAt(screen, "Press R to reset game | Press C to toggle collision view", 10, 50)
 	
 	if !g.cat.charging && g.cat.hookAtBowl {
-		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("Hook depth: %.0f", g.cat.hookDepth), 10, 50)
-		ebitenutil.DebugPrintAt(screen, "W/Up Arrow: Come up | S/Down Arrow: Go deeper", 10, 70)
+		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("Hook depth: %.0f", g.cat.hookDepth), 10, 70)
+		ebitenutil.DebugPrintAt(screen, "W/Up Arrow: Come up | S/Down Arrow: Go deeper", 10, 90)
 	} else {
-		ebitenutil.DebugPrintAt(screen, "Hold SPACE to charge and launch hook", 10, 50)
+		ebitenutil.DebugPrintAt(screen, "Hold SPACE to charge and launch hook", 10, 70)
 	}
 }
 
