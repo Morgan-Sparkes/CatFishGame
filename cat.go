@@ -1,0 +1,360 @@
+package main
+
+import (
+	"fmt"
+	"log"
+	"math"
+	"math/rand"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
+	"github.com/hajimehoshi/ebiten/v2/vector"
+)
+
+type Cat struct {
+	x            float64
+	y            float64
+	width        float64
+	height       float64
+	hookLength   float64
+	hookAngle    float64
+	hookOffsetY  float64
+	hooking      bool
+	reeling      bool
+	charging     bool
+	chargePower  float64
+	chargeTime   int
+	maxChargeTime int
+	hookTargetX  float64
+	hookTargetY  float64
+	hookSpeed    float64
+	hookAtBowl   bool
+	hookDepth    float64
+	image        *ebiten.Image
+	blinkImages  []*ebiten.Image
+	tailImages   []*ebiten.Image
+	castImages   []*ebiten.Image
+	isBlinking   bool
+	blinkFrame   int
+	blinkTimer   int
+	blinkFrameTimer int
+	isWagging    bool
+	tailFrame    int
+	tailTimer    int
+	tailFrameTimer int
+	tailDirection int
+	castFrame    int
+	castFrameTimer int
+	isCasting    bool
+	castAnimationComplete bool
+	castBarImages []*ebiten.Image
+	castBarFrame  int
+	castBarFrameTimer int
+	scaleX       float64
+	scaleY        float64
+}
+
+func NewCat(x, y float64) *Cat {
+	img, _, err := ebitenutil.NewImageFromFile("cat/FishingCatIdle.png")
+	if err != nil {
+		log.Fatal("Failed to load cat image:", err)
+	}
+	
+	blinkImages := make([]*ebiten.Image, 3)
+	for i := 0; i < 3; i++ {
+		filename := fmt.Sprintf("cat/CatBlink%d.png", i+1)
+		blinkImg, _, err := ebitenutil.NewImageFromFile(filename)
+		if err != nil {
+			log.Fatal("Failed to load blink image ", filename, ":", err)
+		}
+		blinkImages[i] = blinkImg
+	}
+	
+	tailImages := make([]*ebiten.Image, 3)
+	for i := 0; i < 3; i++ {
+		filename := fmt.Sprintf("cat/CatTail%d.png", i+1)
+		tailImg, _, err := ebitenutil.NewImageFromFile(filename)
+		if err != nil {
+			log.Fatal("Failed to load tail image ", filename, ":", err)
+		}
+		tailImages[i] = tailImg
+	}
+	
+	castImages := make([]*ebiten.Image, 4)
+	for i := 0; i < 4; i++ {
+		filename := fmt.Sprintf("cat/CatCast%d.png", i+1)
+		castImg, _, err := ebitenutil.NewImageFromFile(filename)
+		if err != nil {
+			log.Fatal("Failed to load cast image ", filename, ":", err)
+		}
+		castImages[i] = castImg
+	}
+	
+	castBarImages := make([]*ebiten.Image, 8)
+	for i := 0; i < 8; i++ {
+		filename := fmt.Sprintf("castbar/CastBar%d.png", i+1)
+		castBarImg, _, err := ebitenutil.NewImageFromFile(filename)
+		if err != nil {
+			log.Fatal("Failed to load cast bar image ", filename, ":", err)
+		}
+		castBarImages[i] = castBarImg
+	}
+	
+	bounds := img.Bounds()
+	originalWidth := float64(bounds.Dx())
+	originalHeight := float64(bounds.Dy())
+	
+	initialBlinkTimer := rand.Intn(300) + 180
+	initialTailTimer := rand.Intn(240) + 120
+	
+	cat := &Cat{
+		x:              x,
+		y:              y,
+		width:          originalWidth * catScaleX,
+		height:         originalHeight * catScaleY,
+		hookLength:     0.0,
+		hookAngle:      math.Pi / 2,
+		hookOffsetY:    0.0,
+		charging:       false,
+		chargePower:    0.0,
+		chargeTime:     0,
+		maxChargeTime:  120,
+		hookTargetX:    0.0,
+		hookTargetY:    0.0,
+		hookSpeed:      8.0,
+		hookAtBowl:     false,
+		hookDepth:      0.0,
+		hooking:        false,
+		reeling:        false,
+		image:          img,
+		blinkImages:    blinkImages,
+		tailImages:     tailImages,
+		castImages:     castImages,
+		isBlinking:     false,
+		blinkFrame:     0,
+		blinkTimer:     initialBlinkTimer,
+		blinkFrameTimer: 0,
+		isWagging:      false,
+		tailFrame:      0,
+		tailTimer:      initialTailTimer,
+		tailFrameTimer: 0,
+		tailDirection:  1,
+		castFrame:      0,
+		castFrameTimer: 0,
+		isCasting:     false,
+		castAnimationComplete: false,
+		castBarImages:  castBarImages,
+		castBarFrame:   0,
+		castBarFrameTimer: 0,
+		scaleX:         catScaleX,
+		scaleY:         catScaleY,
+	}
+	
+	fmt.Printf("Cat created at (%.0f, %.0f) with scale: %.2fx%.2f, size: %.0fx%.0f\n", 
+		cat.x, cat.y, cat.scaleX, cat.scaleY, cat.width, cat.height)
+	
+	return cat
+}
+
+func (c *Cat) Update() {
+	if c.isBlinking {
+		c.blinkFrameTimer++
+		if c.blinkFrameTimer >= 3 {
+			c.blinkFrameTimer = 0
+			c.blinkFrame++
+			if c.blinkFrame > 3 {
+				c.blinkFrame = 0
+				c.isBlinking = false
+				c.blinkTimer = rand.Intn(300) + 180
+			}
+		}
+	} else {
+		c.blinkTimer--
+		if c.blinkTimer <= 0 {
+			c.isBlinking = true
+			c.blinkFrame = 1
+			c.blinkFrameTimer = 0
+		}
+	}
+	
+	if c.isWagging {
+		c.tailFrameTimer++
+		if c.tailFrameTimer >= 6 {
+			c.tailFrameTimer = 0
+			if c.tailDirection == 1 {
+				c.tailFrame++
+				if c.tailFrame > 3 {
+					c.tailFrame = 2
+					c.tailDirection = -1
+				}
+			} else {
+				c.tailFrame--
+				if c.tailFrame < 1 {
+					c.tailFrame = 0
+					c.isWagging = false
+					c.tailTimer = rand.Intn(240) + 120
+					c.tailFrameTimer = 0
+					c.tailDirection = 1
+				}
+			}
+		}
+	} else {
+		c.tailTimer--
+		if c.tailTimer <= 0 {
+			c.isWagging = true
+			c.tailFrame = 1
+			c.tailFrameTimer = 0
+			c.tailDirection = 1
+		}
+	}
+	
+	if c.isCasting {
+		c.castFrameTimer++
+		if c.castFrameTimer >= 10 {
+			c.castFrameTimer = 0
+			c.castFrame++
+			if c.castFrame > 4 {
+				c.castFrame = 0
+				c.isCasting = false
+				c.castAnimationComplete = true
+			}
+		}
+	} else {
+		if c.castFrame > 0 {
+			c.castFrame = 0
+			c.castFrameTimer = 0
+		}
+	}
+	
+	if c.charging {
+		c.castBarFrameTimer++
+		if c.castBarFrameTimer >= 15 {
+			c.castBarFrameTimer = 0
+			c.castBarFrame++
+			if c.castBarFrame >= 8 {
+				c.charging = false
+				c.chargePower = 0.0
+				c.chargeTime = 0
+				c.castBarFrame = 0
+				c.castBarFrameTimer = 0
+			}
+		}
+	} else {
+		if c.castBarFrame > 0 {
+			c.castBarFrame = 0
+			c.castBarFrameTimer = 0
+		}
+	}
+}
+
+func (c *Cat) Draw(screen *ebiten.Image, fishbowl *Fishbowl) {
+	var imgToDraw *ebiten.Image
+	if c.isCasting && c.castFrame > 0 && c.castFrame <= 4 {
+		imgToDraw = c.castImages[c.castFrame-1]
+	} else if c.isBlinking && c.blinkFrame > 0 && c.blinkFrame <= 3 {
+		imgToDraw = c.blinkImages[c.blinkFrame-1]
+	} else if c.isWagging && c.tailFrame > 0 && c.tailFrame <= 3 {
+		imgToDraw = c.tailImages[c.tailFrame-1]
+	} else {
+		imgToDraw = c.image
+	}
+	
+	if imgToDraw != nil {
+		op := &ebiten.DrawImageOptions{}
+		op.Filter = ebiten.FilterNearest
+		op.GeoM.Scale(c.scaleX, c.scaleY)
+		op.GeoM.Translate(c.x, c.y)
+		screen.DrawImage(imgToDraw, op)
+	}
+
+	poleStartX := c.x + c.width*hookStartXPercent + hookStartXOffset
+	poleStartY := c.y + c.height*hookStartYPercent + hookStartYOffset
+	
+	if c.charging {
+		fishbowlTopY := fishbowl.y
+		landingX := fishbowl.x + (fishbowl.width * c.chargePower)
+		landingY := fishbowlTopY
+		
+		if landingX >= fishbowl.x && landingX <= fishbowl.x+fishbowl.width {
+			vector.DrawFilledCircle(screen, float32(landingX), float32(landingY), 8, colorBlue, true)
+			vector.StrokeCircle(screen, float32(landingX), float32(landingY), 8, 2, colorWhite, true)
+		}
+	} else if c.hookTargetX > 0 && c.hookTargetY > 0 {
+		fishbowlTopY := c.hookTargetY
+		landingX := c.hookTargetX
+		landingY := fishbowlTopY
+		
+		if landingX >= fishbowl.x && landingX <= fishbowl.x+fishbowl.width {
+			vector.DrawFilledCircle(screen, float32(landingX), float32(landingY), 8, colorBlue, true)
+			vector.StrokeCircle(screen, float32(landingX), float32(landingY), 8, 2, colorWhite, true)
+		}
+	}
+	
+	if c.hookLength > 0 {
+		var actualHookEndX, actualHookEndY float64
+		
+		if c.hookAtBowl {
+			fishbowlTopX := c.hookTargetX
+			fishbowlTopY := c.hookTargetY
+			hookEndX := fishbowlTopX
+			hookEndY := fishbowlTopY + c.hookDepth
+			
+			vector.StrokeLine(screen, float32(poleStartX), float32(poleStartY),
+				float32(fishbowlTopX), float32(fishbowlTopY), 2, colorBrown, true)
+			
+			vector.StrokeLine(screen, float32(fishbowlTopX), float32(fishbowlTopY),
+				float32(hookEndX), float32(hookEndY), 2, colorBrown, true)
+			
+			actualHookEndX = hookEndX
+			actualHookEndY = hookEndY
+		} else {
+			hookEndX := poleStartX + math.Cos(c.hookAngle) * c.hookLength
+			hookEndY := poleStartY + math.Sin(c.hookAngle) * c.hookLength
+			
+			vector.StrokeLine(screen, float32(poleStartX), float32(poleStartY),
+				float32(hookEndX), float32(hookEndY), 2, colorBrown, true)
+			
+			actualHookEndX = hookEndX
+			actualHookEndY = hookEndY
+		}
+		
+		vector.DrawFilledCircle(screen, float32(actualHookEndX), float32(actualHookEndY), 5, colorBlack, true)
+	}
+}
+
+func (c *Cat) SetHookLength(length float64) {
+	c.hookLength = length
+}
+
+func (c *Cat) UpdateHook(fishbowl *Fishbowl) *Fish {
+	if c.hookLength <= 0 || !c.hookAtBowl {
+		return nil
+	}
+	
+	hookEndX := c.hookTargetX
+	hookEndY := c.hookTargetY + c.hookDepth
+
+	if hookEndX >= fishbowl.x && hookEndX <= fishbowl.x+fishbowl.width &&
+		hookEndY >= fishbowl.y && hookEndY <= fishbowl.y+fishbowl.height {
+		caughtFish := fishbowl.CheckHookCollision(hookEndX, hookEndY)
+		if caughtFish != nil {
+			c.hookLength = 0
+			c.hookAtBowl = false
+			c.hookDepth = 0.0
+			c.hookTargetX = 0
+			c.hookTargetY = 0
+			c.hookAngle = math.Pi / 2
+			c.chargePower = 0.0
+			c.castBarFrame = 0
+			c.castBarFrameTimer = 0
+			if soundReeling != nil && reelingSoundPlaying {
+				soundReeling.Pause()
+				reelingSoundPlaying = false
+			}
+			return caughtFish
+		}
+	}
+
+	return nil
+}
+
