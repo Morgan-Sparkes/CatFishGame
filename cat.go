@@ -31,6 +31,7 @@ type Cat struct {
 	hookAtBowl   bool
 	hookDepth    float64
 	image        *ebiten.Image
+	hookImage    *ebiten.Image
 	blinkImages  []*ebiten.Image
 	tailImages   []*ebiten.Image
 	castImages   []*ebiten.Image
@@ -124,6 +125,11 @@ func NewCat(x, y float64) *Cat {
 		tasteImages[i] = tasteImg
 	}
 	
+	hookImg, _, err := ebitenutil.NewImageFromFile("HookImage.png")
+	if err != nil {
+		log.Fatal("Failed to load hook image:", err)
+	}
+	
 	bounds := img.Bounds()
 	originalWidth := float64(bounds.Dx())
 	originalHeight := float64(bounds.Dy())
@@ -152,6 +158,7 @@ func NewCat(x, y float64) *Cat {
 		hooking:        false,
 		reeling:        false,
 		image:          img,
+		hookImage:      hookImg,
 		blinkImages:    blinkImages,
 		tailImages:     tailImages,
 		castImages:     castImages,
@@ -393,11 +400,21 @@ func (c *Cat) Draw(screen *ebiten.Image, fishbowl *Fishbowl) {
 			vector.StrokeLine(screen, float32(poleStartX), float32(poleStartY),
 				float32(hookEndX), float32(hookEndY), 2, colorBrown, true)
 			
-			actualHookEndX = hookEndX
-			actualHookEndY = hookEndY
-		}
-		
+		actualHookEndX = hookEndX
+		actualHookEndY = hookEndY
+	}
+	
+	if c.hookImage != nil && c.hookLength > 0 {
+		hookBounds := c.hookImage.Bounds()
+		hookWidth := float64(hookBounds.Dx())
+		op := &ebiten.DrawImageOptions{}
+		op.Filter = ebiten.FilterNearest
+		op.GeoM.Scale(0.5, 0.5)
+		op.GeoM.Translate(actualHookEndX-hookWidth/4, actualHookEndY)
+		screen.DrawImage(c.hookImage, op)
+	} else if c.hookLength > 0 {
 		vector.DrawFilledCircle(screen, float32(actualHookEndX), float32(actualHookEndY), 5, colorBlack, true)
+	}
 	}
 }
 
